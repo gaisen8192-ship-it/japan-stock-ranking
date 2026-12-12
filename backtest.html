@@ -1,0 +1,716 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日本株バックテスト分析</title>
+
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0b1120;
+  --card: #151e2e;
+  --border: #293548;
+  --text: #f1f5f9;
+  --muted: #94a3b8;
+  --green: #4ade80;
+  --red: #fb7185;
+  --blue: #60a5fa;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont,
+    "Hiragino Sans", sans-serif;
+  font-size: 14px;
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 16px;
+}
+
+h1 { font-size: 23px; }
+h2 { font-size: 17px; margin-top: 0; }
+
+a { color: var(--blue); }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 14px 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.metric {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.value {
+  font-size: 22px;
+  font-weight: bold;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.positive { color: var(--green); }
+.negative { color: var(--red); }
+.muted { color: var(--muted); }
+
+select {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  margin: 6px 0 12px;
+}
+
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+
+th, td {
+  padding: 11px 9px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+th:first-child, td:first-child {
+  text-align: left;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+button {
+  background: var(--border);
+  color: var(--text);
+  border: 0;
+  border-radius: 7px;
+  padding: 8px 12px;
+}
+
+.notice {
+  color: #fbbf24;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+@media (min-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<a href="./index.html">← 銘柄ランキングに戻る</a>
+
+<h1>バックテスト分析</h1>
+
+<p id="status" class="muted">
+  データを読み込み中...
+</p>
+
+<div id="dashboard" hidden>
+
+<section class="card">
+  <h2>全戦略の検証結果</h2>
+  <div id="overall" class="grid"></div>
+</section>
+
+<section class="card">
+  <h2>戦略選択</h2>
+
+  <label>対象銘柄</label>
+  <select id="group">
+    <option value="all">すべて</option>
+    <option value="top1">上位1銘柄</option>
+    <option value="top3">上位3銘柄</option>
+    <option value="top5">上位5銘柄</option>
+    <option value="top10">上位10銘柄</option>
+  </select>
+
+  <label>購入方法</label>
+  <select id="method">
+    <option value="all">すべて</option>
+    <option value="pullback">押し目買い</option>
+    <option value="breakout">上抜け買い</option>
+    <option value="next_open">翌日寄付</option>
+  </select>
+
+  <label>利確</label>
+  <select id="target">
+    <option value="all">すべて</option>
+    <option value="10">10%</option>
+    <option value="15">15%</option>
+  </select>
+
+  <label>損切り</label>
+  <select id="stop">
+    <option value="all">すべて</option>
+    <option value="5">5%</option>
+    <option value="8">8%</option>
+    <option value="10">10%</option>
+  </select>
+
+  <label>最大保有期間</label>
+  <select id="period">
+    <option value="all">すべて</option>
+    <option value="5">5営業日</option>
+    <option value="10">10営業日</option>
+    <option value="20">20営業日</option>
+    <option value="60">60営業日</option>
+  </select>
+
+  <label>表示する戦略</label>
+  <select id="strategy"></select>
+</section>
+
+<section class="card">
+  <h2 id="strategyTitle">運用成績</h2>
+  <div id="metrics" class="grid"></div>
+  <p id="warning" class="notice"></p>
+</section>
+
+<section class="card">
+  <h2>資産推移・TOPIX比較</h2>
+  <div id="chart"></div>
+  <p class="muted">
+    <span style="color:#4ade80">● 選択戦略</span>
+    &nbsp;
+    <span style="color:#60a5fa">● TOPIX</span>
+  </p>
+</section>
+
+<section class="card">
+  <h2>購入方法別成績</h2>
+  <div id="methods" class="table-wrap"></div>
+</section>
+
+<section class="card">
+  <h2>ランキング順位別成績</h2>
+  <div id="groups" class="table-wrap"></div>
+</section>
+
+<section class="card">
+  <h2>戦略ランキング</h2>
+  <p class="muted">
+    購入が成立した戦略のみ表示
+  </p>
+  <div id="ranking" class="table-wrap"></div>
+</section>
+
+<section class="card">
+  <h2>売買履歴</h2>
+  <div id="trades" class="table-wrap"></div>
+</section>
+
+<section class="card">
+  <h2>現在の保有銘柄</h2>
+  <div id="positions" class="table-wrap"></div>
+</section>
+
+<section class="card notice">
+  このページは過去データによるシミュレーションです。
+  将来の利益を保証するものではありません。
+  検証期間、取引回数、データ欠損、
+  過剰最適化、約定条件に注意してください。
+  TOPIXは配当を含まない指数比較です。
+</section>
+
+</div>
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+let data = null;
+let filtered = [];
+
+const methodNames = {
+  pullback: "押し目買い",
+  breakout: "上抜け買い",
+  next_open: "翌日寄付"
+};
+
+const groupNames = {
+  top1: "上位1銘柄",
+  top3: "上位3銘柄",
+  top5: "上位5銘柄",
+  top10: "上位10銘柄"
+};
+
+function esc(v) {
+  return String(v ?? "—").replace(
+    /[&<>"']/g,
+    c => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[c]
+  );
+}
+
+function valid(v) {
+  return typeof v === "number"
+    && Number.isFinite(v);
+}
+
+function yen(v) {
+  return valid(v)
+    ? Math.round(v).toLocaleString("ja-JP") + "円"
+    : "—";
+}
+
+function pct(v) {
+  return valid(v)
+    ? v.toFixed(2) + "%"
+    : "—";
+}
+
+function signed(v, suffix = "%") {
+  return valid(v)
+    ? (v > 0 ? "+" : "") + v.toFixed(2) + suffix
+    : "—";
+}
+
+function color(v) {
+  return v > 0 ? "positive"
+    : v < 0 ? "negative" : "";
+}
+
+function metric(label, value, cls = "") {
+  return `<div class="metric">
+    <div class="label">${esc(label)}</div>
+    <div class="value ${cls}">${esc(value)}</div>
+  </div>`;
+}
+
+function table(headers, rows) {
+  if (!rows.length) {
+    return '<p class="muted">該当データなし</p>';
+  }
+
+  return `<table>
+    <thead><tr>
+      ${headers.map(h =>
+        `<th>${esc(h)}</th>`
+      ).join("")}
+    </tr></thead>
+    <tbody>
+      ${rows.map(row =>
+        `<tr>${row.map(v =>
+          `<td>${esc(v)}</td>`
+        ).join("")}</tr>`
+      ).join("")}
+    </tbody>
+  </table>`;
+}
+
+function strategyName(r) {
+  return [
+    groupNames[r.group] || r.group,
+    methodNames[r.entry_method] || r.entry_method,
+    "利確" + r.target_pct + "%",
+    "損切" + r.stop_pct + "%",
+    r.max_holding_days + "日"
+  ].join(" / ");
+}
+
+function renderOverall() {
+  const o = data.overall;
+  const b = data.benchmark;
+
+  $("overall").innerHTML = [
+    metric("全戦略数", o.strategy_count),
+    metric("取引成立", o.active_strategies),
+    metric("TOPIX超過数", o.outperform_count),
+    metric("TOPIX超過率",
+      pct(o.outperform_rate_pct)),
+    metric("平均利益率",
+      signed(o.average_return_pct),
+      color(o.average_return_pct)),
+    metric("TOPIX",
+      signed(b.total_return_pct),
+      color(b.total_return_pct)),
+    metric("平均最大DD",
+      pct(o.average_max_drawdown_pct)),
+    metric("データ要確認",
+      o.review_required_count)
+  ].join("");
+}
+
+function renderComparison(id, items, names) {
+  const rows = Object.entries(items).map(
+    ([key, r]) => [
+      names[key] || key,
+      r.active_strategies,
+      signed(r.average_return_pct),
+      signed(r.average_excess_return_pp, "pt"),
+      pct(r.outperform_rate_pct),
+      pct(r.average_max_drawdown_pct)
+    ]
+  );
+
+  $(id).innerHTML = table(
+    ["条件", "戦略数", "平均利益",
+     "超過利益率", "TOPIX超過率", "最大DD"],
+    rows
+  );
+}
+
+function renderChart(curve) {
+  if (!curve || !curve.length) {
+    $("chart").textContent = "データなし";
+    return;
+  }
+
+  const points = curve.filter(p =>
+    valid(p.strategy_equity)
+    && valid(p.topix_equity)
+  );
+
+  if (!points.length) {
+    $("chart").textContent = "有効データなし";
+    return;
+  }
+
+  const w = 640;
+  const h = 300;
+  const left = 86;
+  const right = 18;
+  const top = 18;
+  const bottom = 42;
+
+  const values = points.flatMap(p => [
+    p.strategy_equity,
+    p.topix_equity
+  ]);
+
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+
+  const pad = Math.max(
+    (max - min) * 0.1,
+    1000
+  );
+
+  min -= pad;
+  max += pad;
+
+  const x = i =>
+    left + i / Math.max(points.length - 1, 1)
+    * (w - left - right);
+
+  const y = v =>
+    top + (max - v) / (max - min)
+    * (h - top - bottom);
+
+  let svg = `<svg viewBox="0 0 ${w} ${h}"
+    role="img" aria-label="資産推移比較グラフ">`;
+
+  for (let i = 0; i <= 4; i++) {
+    const v = min + (max - min) * i / 4;
+    const yy = y(v);
+
+    svg += `<line x1="${left}" y1="${yy}"
+      x2="${w-right}" y2="${yy}"
+      stroke="#334155"/>`;
+
+    svg += `<text x="${left-8}" y="${yy+4}"
+      fill="#94a3b8" font-size="12"
+      text-anchor="end">
+      ${Math.round(v).toLocaleString("ja-JP")}
+      </text>`;
+  }
+
+  for (const [key, stroke] of [
+    ["topix_equity", "#60a5fa"],
+    ["strategy_equity", "#4ade80"]
+  ]) {
+    const coords = points.map((p, i) =>
+      `${x(i)},${y(p[key])}`
+    ).join(" ");
+
+    svg += `<polyline points="${coords}"
+      fill="none" stroke="${stroke}"
+      stroke-width="3"
+      stroke-linejoin="round"/>`;
+  }
+
+  const ticks = [...new Set([
+    0,
+    Math.floor((points.length-1)/2),
+    points.length-1
+  ])];
+
+  for (const i of ticks) {
+    svg += `<text x="${x(i)}" y="${h-12}"
+      fill="#94a3b8" font-size="12"
+      text-anchor="middle">
+      ${esc(points[i].date.slice(5))}
+      </text>`;
+  }
+
+  svg += "</svg>";
+  $("chart").innerHTML = svg;
+}
+
+function renderRanking() {
+  const rows = filtered.map((r, i) => [
+    i + 1,
+    groupNames[r.group],
+    methodNames[r.entry_method],
+    pct(r.target_pct),
+    pct(r.stop_pct),
+    r.max_holding_days,
+    signed(r.total_return_pct),
+    signed(r.excess_return_pp, "pt"),
+    pct(r.max_drawdown_pct),
+    r.completed_trades
+  ]);
+
+  $("ranking").innerHTML = table(
+    ["順位", "対象", "購入", "利確",
+     "損切", "日数", "利益率",
+     "TOPIX超過", "最大DD", "決済数"],
+    rows
+  );
+}
+
+function renderStrategy() {
+  const id = $("strategy").value;
+  const result = data.strategies[id];
+
+  if (!result) {
+    $("strategyTitle").textContent = "該当戦略なし";
+
+    for (const id of [
+      "metrics", "chart", "trades", "positions"
+    ]) {
+      $(id).textContent = "該当データなし";
+    }
+
+    $("warning").textContent = "";
+    return;
+  }
+
+  const r = result.summary;
+
+  $("strategyTitle").textContent =
+    strategyName(r);
+
+  $("metrics").innerHTML = [
+    metric("最終資産", yen(r.final_equity)),
+    metric("総利益", yen(r.total_profit),
+      color(r.total_profit)),
+    metric("利益率", signed(r.total_return_pct),
+      color(r.total_return_pct)),
+    metric("TOPIX超過",
+      signed(r.excess_return_pp, "pt"),
+      color(r.excess_return_pp)),
+    metric("確定損益", yen(r.realized_profit),
+      color(r.realized_profit)),
+    metric("含み損益", yen(r.unrealized_profit),
+      color(r.unrealized_profit)),
+    metric("最大DD", pct(r.max_drawdown_pct)),
+    metric("勝率", pct(r.win_rate_pct)),
+    metric("決済数", r.completed_trades),
+    metric("保有数", r.open_positions),
+    metric("現金残高", yen(r.final_cash)),
+    metric("手数料", yen(r.total_fees))
+  ].join("");
+
+  const warnings = [];
+
+  if (r.sample_status === "insufficient") {
+    warnings.push("取引サンプル不足");
+  }
+
+  if (r.data_status === "review_required") {
+    warnings.push("データ追加確認が必要");
+  }
+
+  if (r.risk_limit_exceeded > 0) {
+    warnings.push(
+      "許容損失超過：" + r.risk_limit_exceeded
+    );
+  }
+
+  $("warning").textContent = warnings.join(" / ");
+
+  renderChart(result.equity_curve);
+
+  $("trades").innerHTML = table(
+    ["銘柄", "購入日", "売却日",
+     "株数", "利益", "利益率", "売却理由"],
+    (result.trades || []).map(t => [
+      t.name || t.code,
+      t.entry_date,
+      t.exit_date,
+      t.shares,
+      yen(t.profit),
+      signed(t.return_pct),
+      t.exit_reason
+    ])
+  );
+
+  $("positions").innerHTML = table(
+    ["銘柄", "購入日", "購入株数", "投資額"],
+    (result.open_positions || []).map(p => [
+      p.name || p.code,
+      p.entry_date,
+      p.shares_at_entry,
+      yen(p.investment)
+    ])
+  );
+}
+
+function applyFilters() {
+  const previous = $("strategy").value;
+
+  const conditions = [
+    ["group", "group"],
+    ["method", "entry_method"],
+    ["target", "target_pct"],
+    ["stop", "stop_pct"],
+    ["period", "max_holding_days"]
+  ];
+
+  filtered = data.ranking.filter(r =>
+    r.traded && conditions.every(
+      ([id, key]) =>
+        $(id).value === "all"
+        || $(id).value === String(r[key])
+    )
+  );
+
+  $("strategy").replaceChildren();
+
+  for (const r of filtered) {
+    const option = document.createElement("option");
+    option.value = r.strategy;
+    option.textContent =
+      strategyName(r) + " : "
+      + signed(r.total_return_pct);
+
+    $("strategy").appendChild(option);
+  }
+
+  if (filtered.some(r => r.strategy === previous)) {
+    $("strategy").value = previous;
+  }
+
+  renderRanking();
+  renderStrategy();
+}
+
+async function init() {
+  try {
+    const response = await fetch(
+      "./latest_backtest.json",
+      { cache: "no-store" }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        "バックテストデータはまだ公開されていません"
+      );
+    }
+
+    data = await response.json();
+
+    if (!data.meta || !data.benchmark
+      || !data.overall
+      || !Array.isArray(data.ranking)
+      || !data.strategies) {
+      throw new Error("データ形式が不正です");
+    }
+
+    $("status").textContent =
+      "検証期間：" + data.meta.start_date
+      + " ～ " + data.meta.latest_price_date
+      + " / " + data.meta.trading_day_count
+      + "営業日";
+
+    renderOverall();
+
+    renderComparison(
+      "methods",
+      data.by_entry_method,
+      methodNames
+    );
+
+    renderComparison(
+      "groups",
+      data.by_group,
+      groupNames
+    );
+
+    for (const id of [
+      "group", "method", "target", "stop", "period"
+    ]) {
+      $(id).addEventListener("change", applyFilters);
+    }
+
+    $("strategy").addEventListener(
+      "change", renderStrategy
+    );
+
+    applyFilters();
+
+    $("dashboard").hidden = false;
+
+  } catch (error) {
+    $("status").textContent =
+      "表示準備中：" + error.message;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
